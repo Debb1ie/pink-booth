@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Pink Booth ♡</title>
+  <meta name="description" content="A cute pink photobooth with filters, frames and stickers." />
+  <meta name="theme-color" content="#ff7eb3" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+  <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png" />
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Pink Booth" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Caveat:wght@600;700&family=Pacifico&family=Playfair+Display:ital,wght@1,600&family=Quicksand:wght@500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="ringlight" aria-hidden="true"></div>
+  <div class="screen-flash" id="screenFlash" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="logo">Pink Booth <span class="logo-heart">♡</span></div>
+    <div class="top-actions">
+      <button id="installBtn" class="pill install hidden">⬇︎ Install</button>
+      <button id="galleryBtn" class="pill"><span class="long">My </span>Photos <span id="galleryCount" class="badge">0</span></button>
+      <button id="muteBtn" class="icon-btn" title="Sound on/off" aria-label="Toggle sound">🔊</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <section class="booth">
+      <div class="stage-area" id="stageArea">
+        <div class="stage" id="stage">
+          <canvas id="preview"></canvas>
+          <div class="stage-msg" id="stageMsg">
+            <div class="msg-heart">♡</div>
+            <p id="stageMsgText">Starting the camera…</p>
+            <button id="retryCam" class="btn primary hidden">Enable camera</button>
+          </div>
+          <div class="countdown" id="countdown"></div>
+          <div class="shot-counter" id="shotCounter"></div>
+          <div class="flash" id="flash"></div>
+          <div class="res-tag" id="resTag"></div>
+          <div class="filter-tag" id="filterTag"></div>
+        </div>
+      </div>
+
+      <div class="filters" id="filters" role="listbox" aria-label="Filters"></div>
+
+      <div class="shoot-row">
+        <div class="tray" id="tray" title="Your shots"></div>
+        <button id="shootBtn" class="shoot" aria-label="Take photo"><span class="shoot-inner">Snap!</span></button>
+        <div class="side">
+          <div class="hint"><kbd>Space</kbd> snap · <kbd>←</kbd><kbd>→</kbd> filters · <kbd>Esc</kbd> cancel</div>
+          <button id="flipCam" class="round-btn hidden" aria-label="Switch camera" title="Switch camera">⟲</button>
+          <button id="openSettings" class="round-btn mobile-only" aria-label="Settings" title="Layout, timer &amp; touch-ups">✿</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="sheet-backdrop" id="sheetBackdrop"></div>
+    <aside class="panel" id="panel">
+      <div class="sheet-head mobile-only">
+        <span class="grabber"></span>
+        <button class="btn small soft" id="closeSettings">Done</button>
+      </div>
+      <div class="card">
+        <h3>Layout</h3>
+        <div class="layouts" id="layouts"></div>
+      </div>
+
+      <div class="card">
+        <h3>Timer</h3>
+        <div class="seg" id="timerSeg">
+          <button data-v="0">Off</button>
+          <button data-v="3">3s</button>
+          <button data-v="5">5s</button>
+          <button data-v="10">10s</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Touch-ups <button class="link" id="resetAdj">reset</button></h3>
+        <label class="slider"><span>Brightness</span><input type="range" id="adjBright" min="-40" max="40" value="0" /></label>
+        <label class="slider"><span>Soft skin glow</span><input type="range" id="adjSoft" min="0" max="100" value="0" /></label>
+        <label class="slider"><span>Warmth</span><input type="range" id="adjWarm" min="-50" max="50" value="0" /></label>
+      </div>
+
+      <div class="card">
+        <h3>Camera</h3>
+        <select id="cameraSelect" class="select" aria-label="Camera"></select>
+        <label class="toggle"><input type="checkbox" id="optMirror" checked /><span></span>Mirror (selfie view)</label>
+        <label class="toggle"><input type="checkbox" id="optFlash" /><span></span>Screen flash <small>(brighter in dim rooms)</small></label>
+        <label class="toggle"><input type="checkbox" id="optRing" /><span></span>Ring light glow</label>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Result / customize -->
+  <div class="modal hidden" id="resultModal" role="dialog" aria-modal="true" aria-label="Your photos">
+    <div class="result">
+      <div class="result-preview">
+        <canvas id="resultCanvas"></canvas>
+        <div class="sel hidden" id="selBox">
+          <button class="h h-del" id="selDel" title="Remove sticker" aria-label="Remove sticker">✕</button>
+          <button class="h h-flip" id="selFlip" title="Flip" aria-label="Flip sticker">⇋</button>
+          <span class="h h-rot" id="selRot" title="Drag to resize / rotate">⤡</span>
+        </div>
+        <div class="result-size" id="resultSize"></div>
+        <div class="drop-hint">Drop to add as a sticker ♡</div>
+      </div>
+      <div class="result-panel">
+        <div class="result-head">
+          <h2>Make it cute ♡</h2>
+          <button class="icon-btn" id="closeResult" aria-label="Close">✕</button>
+        </div>
+
+        <h4>Filter</h4>
+        <div class="mini-filters" id="resultFilters"></div>
+
+        <h4>Frame</h4>
+        <div class="swatches" id="frameSwatches"></div>
+
+        <h4>Add stickers <button class="link" id="clearPlaced">clear all</button></h4>
+        <p class="tip">Tap to add · drag to move · pull the ⤡ corner to resize &amp; rotate</p>
+        <div class="tabs" id="stickerTabs">
+          <button data-tab="cute">3D cute</button>
+          <button data-tab="words">Words</button>
+          <button data-tab="shapes">Shapes</button>
+          <button data-tab="mine">Mine</button>
+        </div>
+        <div class="sticker-grid" id="stickerGrid"></div>
+        <div class="mine-tools hidden" id="mineTools">
+          <div class="row2">
+            <a class="btn small" id="googleStickers" href="https://www.google.com/search?tbm=isch&amp;tbs=ic:trans&amp;q=cute+pink+sticker" target="_blank" rel="noopener">Find on Google ↗</a>
+            <label class="btn small soft">＋ Upload<input type="file" id="stickerFile" accept="image/*" multiple hidden /></label>
+          </div>
+          <p class="tip"><b>From Google:</b> click a sticker so it opens big → right-click → <b>Copy image</b> → come back and press <kbd>⌘</kbd> <kbd>V</kbd>. Or drag image files in. White backgrounds are removed automatically ✨</p>
+        </div>
+
+        <h4>Auto sprinkle <button class="link" id="shuffleStickers">shuffle ✨</button></h4>
+        <div class="chips" id="stickerChips"></div>
+
+        <h4>Caption</h4>
+        <input type="text" id="captionInput" class="text" maxlength="40" placeholder="write something sweet…" />
+        <div class="chips" id="fontChips"></div>
+        <label class="toggle"><input type="checkbox" id="optDate" checked /><span></span>Show date</label>
+        <label class="toggle"><input type="checkbox" id="optRounded" checked /><span></span>Rounded corners</label>
+
+        <div class="actions">
+          <button class="btn primary hidden" id="shareBtn">Save to Photos / Share</button>
+          <button class="btn primary" id="dlPng">Download HD (PNG)</button>
+          <button class="btn" id="dlJpg">Download JPG</button>
+          <button class="btn" id="dlShots">Each shot separately (full-res, no frame)</button>
+          <div class="row">
+            <button class="btn soft" id="saveGallery">Save to My Photos ♡</button>
+            <button class="btn ghost" id="retake">Retake</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Gallery -->
+  <div class="drawer hidden" id="gallery">
+    <div class="drawer-head">
+      <h2>My Photos</h2>
+      <button class="icon-btn" id="closeGallery" aria-label="Close">✕</button>
+    </div>
+    <div class="gallery-grid" id="galleryGrid"></div>
+    <p class="empty" id="galleryEmpty">No photos yet — go snap some cute ones ♡</p>
+  </div>
+
+  <div class="modal hidden" id="viewer" role="dialog" aria-modal="true">
+    <div class="viewer">
+      <img id="viewerImg" alt="Saved photo" />
+      <div class="viewer-actions">
+        <button class="btn primary hidden" id="viewerShare">Share / Save</button>
+        <button class="btn primary" id="viewerDl">Download</button>
+        <button class="btn ghost" id="viewerDel">Delete</button>
+        <button class="btn" id="viewerClose">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="ios-tip hidden" id="iosTip">
+    <span>Install Pink Booth: tap <b>Share</b> <span class="share-ico">⬆︎</span> then <b>Add to Home Screen</b> ♡</span>
+    <button class="icon-btn" id="iosTipClose" aria-label="Dismiss">✕</button>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>

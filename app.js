@@ -555,6 +555,7 @@ function buildLayouts() {
     b.append(icon, label);
     b.addEventListener('click', () => {
       if (state.busy) return;
+      cancelManual(true);
       state.layout = L.id;
       state.shots = [];
       renderTray();
@@ -575,6 +576,7 @@ function bindPanel() {
     b.classList.toggle('active', Number(b.dataset.v) === state.timer);
     b.addEventListener('click', () => {
       state.timer = Number(b.dataset.v);
+      if (state.timer) cancelManual(true);
       $$('#timerSeg button').forEach((x) => x.classList.toggle('active', x === b));
       persist();
     });
@@ -710,10 +712,53 @@ async function captureShot() {
   return raw;
 }
 
+/* Timer "Off": every tap takes a photo instantly; she sets the pace between poses. */
+function setManualUI(next, total) {
+  const counter = $('#shotCounter');
+  const label = $('#shootBtn .shoot-inner');
+  if (next == null) {
+    counter.classList.remove('show');
+    label.textContent = 'Snap!';
+    return;
+  }
+  counter.textContent = `Pose ♡ then tap Snap for photo ${next} of ${total}`;
+  counter.classList.add('show');
+  label.textContent = `${next}/${total}`;
+}
+
+function cancelManual(quiet) {
+  if (!state.manual) return;
+  state.manual = false;
+  state.shots = [];
+  renderTray();
+  setManualUI(null);
+  if (!quiet) toast('Cancelled');
+}
+
+async function snapInstant() {
+  const L = LAYOUTS[state.layout];
+  if (!state.manual) { // start a new set
+    state.manual = true;
+    state.shots = [];
+  }
+  state.busy = true;
+  const raw = await captureShot();
+  state.shots.push({ raw, mirror: state.mirror });
+  state.busy = false;
+  renderTray();
+  if (state.shots.length < L.shots) { setManualUI(state.shots.length + 1, L.shots); return; }
+  state.manual = false;
+  setManualUI(null);
+  chime();
+  openResult();
+}
+
 async function shoot() {
   if (state.busy) return;
   if (!videoReady) { toast('The camera isn’t ready yet'); return; }
   audio(); // unlock audio on user gesture
+  if (state.timer === 0) return snapInstant();
+  cancelManual(true);
   const L = LAYOUTS[state.layout];
   state.busy = true;
   state.cancel = false;
@@ -746,7 +791,7 @@ async function shoot() {
     return;
   }
   chime();
-  await sleep(350);
+  await sleep(150);
   openResult();
 }
 
@@ -1569,6 +1614,9 @@ async function openResult() {
   $('#optDate').checked = state.design.showDate;
   $('#optRounded').checked = state.design.rounded;
   $('#resultModal').classList.remove('hidden');
+  // let the screen appear first, then do the heavier work
+  await new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+  if (!result) return;
   buildResultFilters();
   markDesign();
   await ensureFonts();
@@ -1601,14 +1649,21 @@ function buildResultFilters() {
   const wrap = $('#resultFilters');
   wrap.innerHTML = '';
   const s = result.shots[0];
-  const c = cropRect(s.raw.width, s.raw.height, 1);
+  // render the 16 previews from one small square copy instead of the full-size photo
+  const c0 = cropRect(s.raw.width, s.raw.height, 1);
+  const small = document.createElement('canvas');
+  small.width = small.height = 280;
+  const sctx2 = small.getContext('2d');
+  sctx2.imageSmoothingQuality = 'high';
+  sctx2.drawImage(s.raw, c0.sx, c0.sy, c0.sw, c0.sh, 0, 0, 280, 280);
+  const c = { sx: 0, sy: 0, sw: 280, sh: 280 };
   FILTERS.forEach((f) => {
     const b = document.createElement('button');
     b.className = 'fbtn';
     b.dataset.id = f.id;
     const cv = document.createElement('canvas');
     cv.width = cv.height = 140;
-    renderTo(cv.getContext('2d'), s.raw, c, 140, 140, f, { mirror: s.mirror, adj: result.adj });
+    renderTo(cv.getContext('2d'), small, c, 140, 140, f, { mirror: s.mirror, adj: result.adj });
     const label = document.createElement('span');
     label.textContent = f.name;
     b.append(cv, label);
@@ -2433,6 +2488,7 @@ function bindKeys() {
     const typing = /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName) && document.activeElement.type !== 'range' && document.activeElement.type !== 'checkbox';
     if (e.key === 'Escape') {
       if (state.busy) { state.cancel = true; return; }
+      if (state.manual && $('#resultModal').classList.contains('hidden')) { cancelManual(); return; }
       if (document.body.classList.contains('sheet-open')) { document.body.classList.remove('sheet-open'); return; }
       if (!$('#viewer').classList.contains('hidden')) return closeViewer();
       if (!$('#resultModal').classList.contains('hidden')) {

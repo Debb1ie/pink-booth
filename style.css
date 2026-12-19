@@ -503,3 +503,11 @@ input[type=range]::-webkit-slider-thumb {
 .theme-card.active { box-shadow: 0 0 0 3px var(--pink-500) inset; color: var(--pink-700); font-weight: 700; }
 .sprinkle-toggle { margin-top: 14px; }
 .sprinkle-toggle .link { margin-left: auto; }
+
+/* ---------- Layout groups & 4×6 print icons ---------- */
+.lgroup { grid-column: 1 / -1; font-size: 11px; color: var(--ink-soft); margin: 4px 0 -2px; font-weight: 700; letter-spacing: .5px; }
+.lgroup:first-child { margin-top: 0; }
+.licon.tpl { position: relative; display: block; padding: 0; background: var(--pink-200); border-radius: 3px; }
+.licon.tpl i, .licon.tpl b { position: absolute; display: block; border-radius: 1.5px; }
+.licon.tpl i { background: #fff; }
+.licon.tpl b { background: var(--pink-400); opacity: .55; }

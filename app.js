@@ -37,6 +37,51 @@ const LAYOUTS = {
   grid: { id: 'grid', name: 'Grid 2×2', shots: 4, aspect: 1, icon: [2, 2, 11, 11] },
 };
 
+/* 4×6 print layouts (classic photobooth prints). Units: landscape 150×100, portrait 100×150.
+   slots = photo boxes, text = caption box (or { caption, date } for split text). */
+const R = (x, y, w, h) => ({ x, y, w, h });
+const TEMPLATES = {
+  hero3: { name: 'Big + 3', W: 150, H: 100,
+    slots: [R(5, 5, 71.33, 53.5), R(5, 61.5, 44.67, 33.5), R(52.67, 61.5, 44.67, 33.5), R(100.33, 61.5, 44.67, 33.5)],
+    text: R(79.33, 5, 65.67, 53.5) },
+  four: { name: '4-up', W: 150, H: 100,
+    slots: [R(9.5, 5, 64, 36), R(76.5, 5, 64, 36), R(9.5, 44, 64, 36), R(76.5, 44, 64, 36)],
+    text: R(5, 82, 140, 13) },
+  trionote: { name: '3 + note', W: 150, H: 100,
+    slots: [R(5, 5, 68.5, 43.5), R(76.5, 5, 68.5, 43.5), R(5, 51.5, 68.5, 43.5)],
+    text: R(76.5, 51.5, 68.5, 43.5) },
+  notetrio: { name: 'Note + 3', W: 150, H: 100,
+    slots: [R(5, 5, 68.5, 43.5), R(5, 51.5, 68.5, 43.5), R(76.5, 51.5, 68.5, 43.5)],
+    text: R(76.5, 5, 68.5, 43.5) },
+  duonote: { name: '2 + note', W: 150, H: 100,
+    slots: [R(5, 5, 68.5, 43.5), R(5, 51.5, 68.5, 43.5)],
+    text: R(76.5, 5, 68.5, 90) },
+  side: { name: 'Side by side', W: 150, H: 100,
+    slots: [R(5, 30, 68.5, 43), R(76.5, 30, 68.5, 43)],
+    text: { caption: R(5, 5, 140, 22), date: R(5, 76, 140, 19) } },
+  tallduo: { name: 'Tall duo', W: 100, H: 150,
+    slots: [R(5, 5, 90, 58), R(5, 66, 90, 58)],
+    text: R(5, 127, 90, 18) },
+  postcard: { name: 'Postcard', W: 150, H: 100,
+    slots: [R(5, 5, 140, 75)],
+    text: R(5, 83, 140, 12) },
+};
+Object.entries(TEMPLATES).forEach(([id, t]) => {
+  LAYOUTS[id] = { id, name: t.name, shots: t.slots.length, tpl: t, print: true };
+});
+
+/** Aspect ratio (w/h) of photo #i in a layout, or null = camera's own shape. */
+function shotAspect(L, i) {
+  if (L.tpl) { const sl = L.tpl.slots[Math.min(i, L.tpl.slots.length - 1)]; return sl.w / sl.h; }
+  return L.aspect;
+}
+/** Aspect of the photo about to be taken (drives the live preview shape). */
+function nextShotAspect() {
+  const L = LAYOUTS[state.layout];
+  const i = state.shots.length >= L.shots ? 0 : state.shots.length;
+  return shotAspect(L, i);
+}
+
 /* ---------------- Frames ---------------- */
 const FRAMES = [
   { id: 'bubblegum', name: 'Bubblegum', bg: '#ffc2da', ink: '#b0225f' },
@@ -450,8 +495,8 @@ async function listCameras() {
 
 /* ---------------- Stage + live preview ---------------- */
 function currentAspect() {
-  const L = LAYOUTS[state.layout];
-  if (L.aspect) return L.aspect;
+  const a = nextShotAspect();
+  if (a) return a;
   return videoReady ? video.videoWidth / video.videoHeight : 16 / 9;
 }
 
@@ -470,7 +515,7 @@ function loop() {
   requestAnimationFrame(loop);
   if (!videoReady || video.readyState < 2) return;
   const L = LAYOUTS[state.layout];
-  const c = cropRect(video.videoWidth, video.videoHeight, L.aspect);
+  const c = cropRect(video.videoWidth, video.videoHeight, nextShotAspect());
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   let pw = Math.round(stage.clientWidth * dpr);
   let ph = Math.round(stage.clientHeight * dpr);
@@ -535,20 +580,44 @@ setInterval(updateThumbs, 700);
 function buildLayouts() {
   const wrap = $('#layouts');
   wrap.innerHTML = '';
+  let group = null;
   Object.values(LAYOUTS).forEach((L) => {
+    const g = L.print ? '4×6 prints' : 'Strips & photos';
+    if (g !== group) {
+      group = g;
+      const h = document.createElement('div');
+      h.className = 'lgroup';
+      h.textContent = g;
+      wrap.appendChild(h);
+    }
     const b = document.createElement('button');
     b.className = 'lbtn';
     b.dataset.id = L.id;
-    const [cols, rows, cw, ch] = L.icon;
     const icon = document.createElement('div');
-    icon.className = 'licon';
-    icon.style.gridTemplateColumns = `repeat(${cols}, ${cw}px)`;
-    if (L.id === 'polaroid') icon.style.paddingBottom = '8px';
-    for (let i = 0; i < cols * rows; i++) {
-      const cell = document.createElement('i');
-      cell.style.width = `${cw}px`;
-      cell.style.height = `${ch}px`;
-      icon.appendChild(cell);
+    if (L.tpl) {
+      const t = L.tpl, k = 36 / Math.max(t.W, t.H);
+      icon.className = 'licon tpl';
+      icon.style.width = `${t.W * k}px`;
+      icon.style.height = `${t.H * k}px`;
+      const boxes = t.slots.map((r) => [r, 'i']);
+      const tr = t.text.caption ? [t.text.caption, t.text.date] : [t.text];
+      tr.forEach((r) => boxes.push([r, 'b']));
+      boxes.forEach(([r, tag]) => {
+        const e = document.createElement(tag);
+        Object.assign(e.style, { left: `${r.x * k}px`, top: `${r.y * k}px`, width: `${r.w * k}px`, height: `${r.h * k}px` });
+        icon.appendChild(e);
+      });
+    } else {
+      const [cols, rows, cw, ch] = L.icon;
+      icon.className = 'licon';
+      icon.style.gridTemplateColumns = `repeat(${cols}, ${cw}px)`;
+      if (L.id === 'polaroid') icon.style.paddingBottom = '8px';
+      for (let i = 0; i < cols * rows; i++) {
+        const cell = document.createElement('i');
+        cell.style.width = `${cw}px`;
+        cell.style.height = `${ch}px`;
+        icon.appendChild(cell);
+      }
     }
     const label = document.createElement('span');
     label.textContent = L.name;
@@ -694,7 +763,7 @@ async function captureShot() {
     await sleep(380); // give the camera a moment to expose for the extra light
   }
   const L = LAYOUTS[state.layout];
-  const c = cropRect(video.videoWidth, video.videoHeight, L.aspect);
+  const c = cropRect(video.videoWidth, video.videoHeight, nextShotAspect());
   const raw = document.createElement('canvas');
   const k = Math.min(1, MAX_SHOT_SIDE / Math.max(c.sw, c.sh));
   raw.width = Math.round(c.sw * k);
@@ -796,6 +865,7 @@ async function shoot() {
 }
 
 function renderTray() {
+  fitStage(); // the next photo slot may have a different shape
   const tray = $('#tray');
   const L = LAYOUTS[state.layout];
   tray.innerHTML = '';
@@ -1078,7 +1148,7 @@ const THEMES = [
       const R = Math.min(footer.h * 0.3, 7 * u);
       if (R < 2 * u) return;
       ctx.save();
-      ctx.translate(W - pad - R * 1.2, footer.y + footer.h * 0.48);
+      ctx.translate(g.artR - R * 1.2, footer.y + footer.h * 0.48);
       ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(255,248,230,.85)'; ctx.fill();
       ctx.lineWidth = R * 0.06; ctx.strokeStyle = '#6b4423'; ctx.stroke();
@@ -1119,7 +1189,7 @@ const THEMES = [
     over(ctx, g) {
       const { u, pad, footer } = g;
       const R = Math.min(footer.h * 0.26, 6 * u);
-      if (R >= 2 * u) crescent(ctx, pad + R * 1.3, footer.y + footer.h * 0.48, R, '#ffe9a8');
+      if (R >= 2 * u) crescent(ctx, g.artL + R * 1.3, footer.y + footer.h * 0.48, R, '#ffe9a8');
     },
   },
   {
@@ -1216,7 +1286,9 @@ const THEMES = [
       ctx.save();
       ctx.lineCap = 'round';
       for (let b = 0; b < 4 + g.cells.length * 2; b++) {
-        const cx = rng() * W, cy = rng() * (H - g.footer.h * 1.1), R = (5 + rng() * 6) * u, col = colors[Math.floor(rng() * colors.length)];
+        const cx = rng() * W, cy = rng() * H, R = (5 + rng() * 6) * u, col = colors[Math.floor(rng() * colors.length)];
+        const ft = g.footer; // keep fireworks out of the caption area
+        if (cx > ft.x - R && cx < ft.x + ft.w + R && cy > ft.y - R && cy < ft.y + ft.h + R) continue;
         ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = 0.25 * u;
         ctx.shadowColor = col; ctx.shadowBlur = u;
         for (let k = 0; k < 18; k++) {
@@ -1300,7 +1372,7 @@ const THEMES = [
       const { W, u, pad, footer } = g;
       const R = Math.min(footer.h * 0.24, 6 * u);
       if (R < 2 * u) return;
-      [[pad + R * 1.2, '#ff8fc1'], [W - pad - R * 1.2, '#8fd3ff']].forEach(([x, col], i) => {
+      [[g.artL + R * 1.2, '#ff8fc1'], [g.artR - R * 1.2, '#8fd3ff']].forEach(([x, col], i) => {
         const y = footer.y + footer.h * 0.4;
         ctx.save();
         ctx.strokeStyle = '#c98aa6'; ctx.lineWidth = Math.max(1, 0.15 * u);
@@ -1336,7 +1408,7 @@ const THEMES = [
       const { u, pad, footer } = g;
       const R = Math.min(footer.h * 0.2, 5 * u);
       if (R < 2 * u) return;
-      const x = pad + R * 1.6, y = footer.y + footer.h * 0.42;
+      const x = g.artL + R * 1.6, y = footer.y + footer.h * 0.42;
       ctx.save();
       ctx.strokeStyle = '#ffb703'; ctx.lineWidth = R * 0.14; ctx.lineCap = 'round';
       for (let i = 0; i < 12; i++) {
@@ -1384,7 +1456,7 @@ const THEMES = [
       const { W, u, pad, footer } = g;
       const R = Math.min(footer.h * 0.24, 6 * u);
       if (R < 2 * u) return;
-      const x = W - pad - R * 1.3, y = footer.y + footer.h * 0.48;
+      const x = g.artR - R * 1.3, y = footer.y + footer.h * 0.48;
       ctx.save();
       ctx.fillStyle = '#4e7a2c';
       ctx.fillRect(x - R * 0.08, y - R * 1.05, R * 0.16, R * 0.35);
@@ -1441,7 +1513,7 @@ function renderThemeThumb(fr) {
   const pad = (fr.minPad || 6) * u;
   const footer = { x: 0, y: H - 34, w: W, h: 34 };
   const cell = { x: pad, y: pad, w: W - 2 * pad, h: H - pad - 34 };
-  const g = { W, H, u, pad, cells: [cell], footer, rng: rngFrom(3) };
+  const g = { W, H, u, pad, cells: [cell], footer, ...artBounds(footer, W, pad, u), rng: rngFrom(3) };
   paintFrame(ctx, W, H, fr, u, g);
   const grd = ctx.createLinearGradient(cell.x, cell.y, cell.x + cell.w, cell.y + cell.h);
   grd.addColorStop(0, '#ffd6e6'); grd.addColorStop(1, '#f3a6c8');
@@ -1500,32 +1572,101 @@ function drawFooterText(ctx, rect, W, design, fr, hasStickers, date) {
   const dateStr = design.showDate ? formatDate(date) : '';
   if (!cap && !dateStr) return;
   const font = FONTS.find((f) => f.id === design.font) || FONTS[0];
-  const maxW = W * (hasStickers ? 0.64 : 0.84);
+  const maxW = rect.w * (hasStickers ? 0.64 : 0.84);
   ctx.save();
   ctx.fillStyle = fr.ink;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  const cx = rect.x + rect.w / 2;
+  const cx = rect.x + rect.w / 2, cy = rect.y + rect.h / 2;
+  // sizes follow the box height, but never get huge in a big caption box
+  const wide = rect.w / rect.h > 5; // short caption bar on a print: use more of its height
+  let capSize = Math.min(rect.h * (dateStr ? (wide ? 0.46 : 0.34) : (wide ? 0.6 : 0.42)), rect.w * 0.16) * font.scale;
+  const dateSize = Math.min(rect.h * (cap ? (wide ? 0.17 : 0.12) : (wide ? 0.3 : 0.18)), rect.w * (cap ? 0.05 : 0.07));
   if (cap) {
-    let size = rect.h * (dateStr ? 0.34 : 0.42) * font.scale;
-    ctx.font = `${font.style} ${size}px ${font.family}`;
+    ctx.font = `${font.style} ${capSize}px ${font.family}`;
     const w = ctx.measureText(cap).width;
-    if (w > maxW) { size *= maxW / w; ctx.font = `${font.style} ${size}px ${font.family}`; }
-    ctx.fillText(cap, cx, rect.y + rect.h * (dateStr ? 0.4 : 0.5));
+    if (w > maxW) { capSize *= maxW / w; ctx.font = `${font.style} ${capSize}px ${font.family}`; }
   }
+  let capY = cy, dateY = cy;
+  if (cap && dateStr) {
+    const gap = Math.max(capSize, dateSize * 2.2) * 0.35;
+    const block = capSize + gap + dateSize;
+    capY = cy - block / 2 + capSize / 2;
+    dateY = capY + capSize / 2 + gap + dateSize / 2;
+  }
+  if (cap) ctx.fillText(cap, cx, capY);
   if (dateStr) {
-    const size = rect.h * (cap ? 0.12 : 0.18);
-    ctx.font = `700 ${size}px "Quicksand", sans-serif`;
-    if ('letterSpacing' in ctx) ctx.letterSpacing = `${(size * 0.18).toFixed(1)}px`;
+    ctx.font = `700 ${dateSize}px "Quicksand", sans-serif`;
+    if ('letterSpacing' in ctx) ctx.letterSpacing = `${(dateSize * 0.18).toFixed(1)}px`;
     ctx.globalAlpha = 0.8;
-    ctx.fillText(dateStr, cx, rect.y + rect.h * (cap ? 0.74 : 0.5));
+    ctx.fillText(dateStr, cx, dateY);
   }
   ctx.restore();
+}
+
+/** Where side art (moon, compass, balloons…) may go inside the text area. */
+function artBounds(footer, W, pad, u) {
+  return { artL: Math.max(pad, footer.x + 2 * u), artR: Math.min(W - pad, footer.x + footer.w - 2 * u) };
+}
+
+/** Draws one photo (filtered, cover-cropped to the box) with soft shadow and corners. */
+function drawPhotoCell(ctx, tmp, shot, cell, f, adj, radius, u) {
+  if (tmp.width !== cell.w || tmp.height !== cell.h) { tmp.width = cell.w; tmp.height = cell.h; }
+  const tctx = tmp.getContext('2d');
+  const src = cropRect(shot.raw.width, shot.raw.height, cell.w / cell.h);
+  renderTo(tctx, shot.raw, src, cell.w, cell.h, f, { mirror: shot.mirror, adj });
+  ctx.save();
+  ctx.beginPath();
+  ctx.roundRect(cell.x, cell.y, cell.w, cell.h, radius);
+  ctx.shadowColor = 'rgba(120,20,60,.2)';
+  ctx.shadowBlur = 2.2 * u;
+  ctx.shadowOffsetY = 0.6 * u;
+  ctx.fillStyle = '#fff';
+  ctx.fill();
+  ctx.shadowColor = 'transparent';
+  ctx.clip();
+  ctx.drawImage(tmp, cell.x, cell.y);
+  ctx.restore();
+}
+
+/** 4×6 print layouts: 3600×2400 px (600 dpi), smaller only if the device needs it. */
+function composeTemplate(out, r, L) {
+  const t = L.tpl, d = r.design;
+  const fr = FRAMES.find((x) => x.id === d.frame) || FRAMES[0];
+  const f = filterById(r.filterId);
+  let k = 24;
+  if (t.W * t.H * k * k > MAX_OUTPUT_PIXELS) k = Math.sqrt(MAX_OUTPUT_PIXELS / (t.W * t.H));
+  const W = Math.round(t.W * k), H = Math.round(t.H * k);
+  out.width = W;
+  out.height = H;
+  const ctx = out.getContext('2d');
+  ctx.imageSmoothingQuality = 'high';
+  const pad = 5 * k, u = pad / 6;
+  const px = (b) => ({ x: Math.round(b.x * k), y: Math.round(b.y * k), w: Math.round(b.w * k), h: Math.round(b.h * k) });
+  const cells = t.slots.map(px);
+  const split = !!t.text.caption;
+  const textRect = px(split ? t.text.caption : t.text);
+  const dateRect = split ? px(t.text.date) : null;
+  const geo = { W, H, u, pad, cells, footer: textRect, ...artBounds(textRect, W, pad, u), rng: rngFrom((d.seed ^ 0x5bd1e995) >>> 0) };
+  paintFrame(ctx, W, H, fr, u, geo);
+  const tmp = document.createElement('canvas');
+  const radius = d.rounded ? 2.4 * u : 0;
+  r.shots.forEach((s, i) => { if (cells[i]) drawPhotoCell(ctx, tmp, s, cells[i], f, r.adj, radius, u); });
+  if (fr.over) fr.over(ctx, { ...geo, rng: rngFrom((d.seed ^ 0x2545f491) >>> 0) });
+  const sprinkle = d.sprinkle !== false && d.stickers !== 'none';
+  const narrow = (sprinkle && textRect.h > W * 0.06) || !!fr.sideArt;
+  if (split) {
+    drawFooterText(ctx, textRect, W, { ...d, showDate: false }, fr, narrow, r.date);
+    drawFooterText(ctx, dateRect, W, { ...d, caption: '' }, fr, false, r.date);
+  } else drawFooterText(ctx, textRect, W, d, fr, narrow, r.date);
+  if (sprinkle) placeStickers(ctx, cells, textRect, W, d);
+  return { W, H };
 }
 
 /** Builds the final framed image into `out`. Returns {W,H}. */
 function compose(out, r) {
   const L = LAYOUTS[r.layout];
+  if (L.tpl) return composeTemplate(out, r, L);
   const d = r.design;
   const fr = FRAMES.find((x) => x.id === d.frame) || FRAMES[0];
   const f = filterById(r.filterId);
@@ -1562,7 +1703,7 @@ function compose(out, r) {
     w: cellW, h: cellH,
   }));
   const footerRect = { x: 0, y: H - footer, w: W, h: footer };
-  const geo = { W, H, u, pad, cells, footer: footerRect, rng: rngFrom((d.seed ^ 0x5bd1e995) >>> 0) };
+  const geo = { W, H, u, pad, cells, footer: footerRect, ...artBounds(footerRect, W, pad, u), rng: rngFrom((d.seed ^ 0x5bd1e995) >>> 0) };
   paintFrame(ctx, W, H, fr, u, geo);
 
   const tmp = document.createElement('canvas');
@@ -1610,6 +1751,7 @@ async function openResult() {
     placed: [],
   };
   studio.selected = null;
+  $('#dlSheet').classList.toggle('hidden', !/^strip/.test(result.layout));
   $('#captionInput').value = state.design.caption;
   $('#optDate').checked = state.design.showDate;
   $('#optRounded').checked = state.design.rounded;
@@ -2334,6 +2476,28 @@ function bindExport() {
     downloadBlob(blob, `pinkbooth_${stamp()}.jpg`);
     await saveToGallery(true);
     toast('Downloaded ♡');
+  }));
+  $('#dlSheet').addEventListener('click', (e) => withBusy(e.currentTarget, async () => {
+    // 4×6 inch portrait sheet at 600 dpi with the strip twice, side by side (cut down the middle)
+    const strip = $('#resultCanvas');
+    let SW = 2400, SH = 3600;
+    if (SW * SH > MAX_OUTPUT_PIXELS) { const k = Math.sqrt(MAX_OUTPUT_PIXELS / (SW * SH)); SW = Math.round(SW * k); SH = Math.round(SH * k); }
+    const sheet = document.createElement('canvas');
+    sheet.width = SW; sheet.height = SH;
+    const ctx = sheet.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, SW, SH);
+    const half = SW / 2;
+    const k = Math.min((half * 0.96) / strip.width, (SH * 0.98) / strip.height);
+    const dw = strip.width * k, dh = strip.height * k;
+    for (let i = 0; i < 2; i++) ctx.drawImage(strip, i * half + (half - dw) / 2, (SH - dh) / 2, dw, dh);
+    ctx.strokeStyle = 'rgba(0,0,0,.25)';
+    ctx.setLineDash([SH * 0.01, SH * 0.008]);
+    ctx.lineWidth = Math.max(1, SW / 1200);
+    ctx.beginPath(); ctx.moveTo(half, 0); ctx.lineTo(half, SH); ctx.stroke();
+    downloadBlob(await toBlob(sheet, 'image/png'), `pinkbooth_${stamp()}_print-4x6.png`);
+    toast('Print sheet saved: print 4×6, cut down the middle ✂︎');
   }));
   $('#dlShots').addEventListener('click', (e) => withBusy(e.currentTarget, async () => {
     const f = filterById(result.filterId);

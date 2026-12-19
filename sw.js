@@ -1,7 +1,7 @@
 /* Pink Booth service worker: offline support.
    Page code (HTML/JS/CSS) is network-first so updates show up right away when online;
    stickers, icons and fonts are cache-first. Bump VERSION when shipping changes. */
-const VERSION = 'pinkbooth-v4';
+const VERSION = 'pinkbooth-v5';
 const CORE = [
   './',
   './index.html',
